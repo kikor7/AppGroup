@@ -5,6 +5,7 @@
 		<RootNamespace>TaskbarSeparator</RootNamespace>
 		<AssemblyName>TaskbarSeparator.Extension</AssemblyName>
 		<UseWinUI>true</UseWinUI>
+		<EnableMsixTooling>true</EnableMsixTooling>
 		<WinUISDKReferences>false</WinUISDKReferences>
 		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
 		<PlatformTarget>x64</PlatformTarget>
