@@ -1,0 +1,28 @@
+name: Build Release x64
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Publish AppGroup for Windows x64
+        run: dotnet publish AppGroup/AppGroup.csproj --configuration Release --runtime win-x64 --self-contained true -p:Platform=x64 -p:WindowsAppSDKSelfContained=true --output artifacts/AppGroup
+
+      - name: Upload downloadable application
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppGroup-Release-win-x64
+          path: artifacts/AppGroup/
+          if-no-files-found: error

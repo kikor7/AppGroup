@@ -29,6 +29,13 @@ namespace FolderPopup
     {
         private const int TaskbarMargin = 10;
         private const int SLIDE_EXTRA_OFFSET = 60;
+        private const int GWL_STYLE = -16;
+        private const int WS_CAPTION = 0x00C00000;
+        private const int WS_SYSMENU = 0x00080000;
+        private const int WS_THICKFRAME = 0x00040000;
+        private const int DWMWA_NCRENDERING_POLICY = 2;
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+        private const int DWMNCRP_ENABLED = 2;
         private bool _directMode, _directClosing;
         private int _showSeq;
         private int _slideSeq;
@@ -37,10 +44,14 @@ namespace FolderPopup
         [DllImport("dwmapi.dll")]
         private static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out NativeMethods.RECT rect, int size);
         private const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
-        private static void PlaceAboveTaskbar(IntPtr hWnd, NativeMethods.POINT cursor)
+        private void PlaceAboveTaskbar(IntPtr hWnd, NativeMethods.POINT cursor)
         {
             if (!NativeMethods.GetWindowRect(hWnd, out var wr)) return;
-            int w = wr.right - wr.left, h = wr.bottom - wr.top;
+            int w = wr.right - wr.left;
+            // GetWindowRect includes the title bar and non-client frame. Keep the
+            // AppWindow client/frame measurement as a lower bound during chrome changes.
+            int frameH = Math.Max(0, AppWindow.Size.Height - AppWindow.ClientSize.Height);
+            int h = Math.Max(wr.bottom - wr.top, AppWindow.ClientSize.Height + frameH);
 
             IntPtr mon = NativeMethods.MonitorFromPoint(cursor, NativeMethods.MONITOR_DEFAULTTONEAREST);
             var mi = new NativeMethods.MONITORINFO { cbSize = (uint)Marshal.SizeOf<NativeMethods.MONITORINFO>() };
@@ -197,12 +208,15 @@ namespace FolderPopup
         // Header text is the folder name. Row 0 is above the list, row 2 below it.
         private void ApplyHeader(string path)
         {
-            bool show = _look.ShowHeader && !string.IsNullOrEmpty(path);
-            HeaderHost.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-            if (!show) return;
             string name = _shellTitle ?? (path.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)
      ? Path.GetFileNameWithoutExtension(path) : Path.GetFileName(path.TrimEnd('\\', '/')));
-            HeaderText.Text = string.IsNullOrEmpty(name) ? path : name;   // a drive root has no name
+            name = string.IsNullOrEmpty(name) ? path : name;   // a drive root has no name
+            Title = name;
+
+            // The native title bar now carries the folder name. Avoid showing it twice.
+            HeaderHost.Visibility = Visibility.Collapsed;
+            if (!_look.ShowHeader || string.IsNullOrEmpty(path)) return;
+            HeaderText.Text = name;
             HeaderText.FontSize = Math.Max(12, _look.LabelSize);
             HeaderHost.Height = _look.HeaderHeight;
             HeaderHost.Padding = _look.Layout == ItemLayout.Card ? new Thickness(15, 0, 5, 0) : new Thickness(10, 0, 5, 0);   // as the main popup
@@ -265,13 +279,26 @@ namespace FolderPopup
             MinHeight = 0;   // WindowEx default would clamp small lists
             MinWidth = 0;
             _windowHelper = new WindowHelper(this);
-            _windowHelper.SetSystemBackdrop(WindowHelper.BackdropType.AcrylicBase);
             _windowHelper.IsMaximizable = false;
             _windowHelper.IsMinimizable = false;
-            _windowHelper.IsResizable = false;
+            _windowHelper.IsResizable = true;
             _windowHelper.HasBorder = true;
-            _windowHelper.HasTitleBar = false;
+            _windowHelper.HasTitleBar = true;
             _windowHelper.IsAlwaysOnTop = true;
+
+            // Restore the standard Win32 caption/system menu/resizing frame after
+            // WindowEx applies its chrome settings, then ask DWM to use themed NC rendering.
+            int style = NativeMethods.GetWindowLong(_hwnd, GWL_STYLE);
+            NativeMethods.SetWindowLong(_hwnd, GWL_STYLE, style | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME);
+            int cornerPreference = 0; // DWMWCP_DEFAULT: let the active visual style choose
+            NativeMethods.DwmSetWindowAttribute(_hwnd, DWMWA_WINDOW_CORNER_PREFERENCE,
+                ref cornerPreference, sizeof(int));
+            int ncRenderingPolicy = DWMNCRP_ENABLED;
+            NativeMethods.DwmSetWindowAttribute(_hwnd, DWMWA_NCRENDERING_POLICY,
+                ref ncRenderingPolicy, sizeof(int));
+            NativeMethods.SetWindowPos(_hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOZORDER |
+                NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_FRAMECHANGED);
             var offscreen = GetOffscreenSize();
             _windowHelper.SetSize(offscreen.Width, offscreen.Height);
 
@@ -1762,7 +1789,8 @@ namespace FolderPopup
             // Content = padding + header + rows of items. Computed, not measured: a GridView has not
             // realized its items yet, and measuring a huge folder would realize every one.
             double pitchH = _cellH + 2 * _cellM;
-            double headerH = _look.ShowHeader ? _look.HeaderHeight : 0;
+            // HeaderHost is hidden because the folder name is in the native title bar.
+            double headerH = 0;
             int rows = Math.Max(1, (int)Math.Ceiling(_entries.Count / (double)Math.Max(1, _cols)));
             double dips = 2 * PadV + headerH + rows * pitchH;
             double minDips = 2 * PadV + headerH + pitchH;
@@ -1806,7 +1834,7 @@ namespace FolderPopup
                         firstRowDips = first.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
                 }
                 if (firstRowDips < 0)                                    // not realized: padding + top header + cell margin
-                    firstRowDips = PadV + (child._look.ShowHeader && child._look.HeaderPosition != HeaderPos.Bottom ? child._look.HeaderHeight : 0) + child._cellM;
+                    firstRowDips = PadV + child._cellM;
 
                 return parentRowTop - (clientTop + (int)Math.Round(firstRowDips * s));
             }

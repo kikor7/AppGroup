@@ -9,11 +9,8 @@ Title="FolderPopup"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d"
 >
-    <Window.SystemBackdrop>
-        <winex:TransparentTintBackdrop />
-    </Window.SystemBackdrop>
     <!-- Padding must match PadH / PadV in FolderPopupWindow.xaml.cs -->
-    <Grid x:Name="MainGrid" Padding="6,6">
+    <Grid x:Name="MainGrid" Padding="6,6" Background="#FFF0F0F0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <!-- header, top -->
@@ -40,8 +37,8 @@ Title="FolderPopup"
         <!-- Card layout: the card is the background of the whole item area (like the main popup). Shown by ApplyMetrics() -->
         <Grid x:Name="CardHost" Grid.Row="1">
             <Border x:Name="CardBack" Visibility="Collapsed" BorderThickness="1"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"/>
+                Background="#FFF0F0F0"
+                BorderBrush="#FFC0C0C0"/>
             <GridView x:Name="FolderGridView"
                   SelectionMode="Single"
                   IsItemClickEnabled="True"
